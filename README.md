@@ -48,7 +48,7 @@ one receipt-bound command in the checked-out repository:
 ```yaml
 steps:
   - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-  - uses: hermes-labs-ai/hermes-gate@v0.1.7
+  - uses: hermes-labs-ai/hermes-gate@3c2c17157a03da65ff8af5d60300e1e10957594c # v0.1.7
     with:
       command: full
 ```
@@ -60,9 +60,24 @@ different published version. `python-version` defaults to 3.11, and
 local Gate command; it does not grant a merge or release authorization.
 
 For HermesGate development, run `python -m pip install .` from a local checkout
-instead. Release builds verify the tag, package and runner versions, tracked
-runner, distribution metadata, and packaged source bytes before upload; they also reject versions
-superseded on PyPI after environment approval.
+instead. Release builds install hash-checked tools from
+[`.github/requirements-build.txt`](.github/requirements-build.txt) and verify
+the tag, package and runner versions, tracked runner, distribution metadata, and
+packaged source bytes. The publication job repeats the artifact checks and
+rejects versions superseded on PyPI after environment approval.
+
+PyPI has publisher attestations for the wheel and source distribution. Verify
+the exact PyPI wheel against the publishing repository with
+[`pypi-attestations`](https://docs.pypi.org/attestations/consuming-attestations/):
+
+```bash
+pypi-attestations verify pypi --repository https://github.com/hermes-labs-ai/hermes-gate \
+  pypi:hermes_gate-0.1.7-py3-none-any.whl
+```
+
+Inspect the repository's Gate profile and commands before running checks on
+unfamiliar code. See [SECURITY.md](SECURITY.md) for the trust boundaries and
+private reporting contact.
 
 ### Time-limited distribution exception
 
