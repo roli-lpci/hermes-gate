@@ -133,6 +133,36 @@ An adopted repository with a missing profile remains fail-closed until its
 profile is restored or `uninstall-repo` completes. The boundary never performs
 the Git operation or grants owner authorization.
 
+### Before opening a pull request
+
+From a clean branch, refresh the target ref and check the intended review route
+before spending an attempt. This works without a Gate profile.
+
+```bash
+hermes-gate review --preflight --base origin/main
+# After checking that the intended reviewer is enabled and has allowance
+hermes-gate review --preflight --base origin/main --availability available --max-chars 150000
+# For the bundled Claude adapter use its byte ceiling instead
+hermes-gate review --preflight --base origin/main --availability available --max-bytes 131072
+```
+
+The default ceiling is 150,000 characters. Supply either limit or both to
+override it. Gate measures the entire Git patch from the unique merge base to
+HEAD, including binary patches and paths excluded by the profile. Hosted
+services may render a different diff. The report names the target, merge base
+and head commits so you can bind subsequent review evidence to the right change.
+
+Availability is caller-supplied. Gate never queries a provider. Use `disabled`
+for disabled automatic review, `exhausted` for depleted allowance or `unknown`
+(the default) without current evidence. These states, an empty diff or an
+exceeded limit return `PARKED` (exit 3). Inspect generated files, land reviewed
+dependencies in order, or arrange an alternate independent review covering
+the interactions. Recheck after changing the branch or target.
+
+A `review-preflight` PASS covers only the size estimate and declared capacity.
+It performs no review, consumes no attempt and writes no receipt. Continue
+with the normal fast and review checks.
+
 ## CLI
 
 ```text

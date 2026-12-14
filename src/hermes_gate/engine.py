@@ -15,12 +15,14 @@ from .config import ConfigError, GateConfig, load_config
 from .execution import Execution, run_argv
 from .gitstate import (
     ContentReadError,
+    GitError,
     ScopeError,
     changed_paths,
     diff_digest,
     git,
     git_dir,
     head,
+    publication_scope,
     scope,
     staged_paths,
 )
@@ -180,6 +182,34 @@ def repair(root: Path) -> dict[str, Any]:
             status, reason = Status.FAIL, str(check.get("reason", "repair failed"))
             break
     return result("repair", status, started, reason=reason, checks=checks)
+
+
+def review_preflight(
+    root: Path, *, base: str | None, availability: str, max_chars: int | None, max_bytes: int | None
+) -> dict[str, Any]:
+    """Estimate one candidate against a declared reviewer, without consuming a review."""
+    started = time.monotonic()
+    command = "review-preflight"
+    if max_chars is None and max_bytes is None:
+        max_chars = 150_000
+    try:
+        measured = publication_scope(root, base)
+    except (GitError, OSError) as exc:
+        return result(command, Status.ERROR, started, reason=str(exc), review_performed=False)
+    blockers = []
+    if not measured["files"]:
+        blockers.append("empty PR diff")
+    if max_chars is not None and measured["characters"] > max_chars:
+        blockers.append("character limit exceeded")
+    if max_bytes is not None and measured["bytes"] > max_bytes:
+        blockers.append("byte limit exceeded")
+    if availability != "available":
+        blockers.append(f"reviewer availability {availability}")
+    return result(
+        command, Status.PARKED if blockers else Status.PASS, started,
+        review_performed=False, availability=availability, max_chars=max_chars,
+        max_bytes=max_bytes, blockers=blockers, **measured,
+    )
 
 
 def review(root: Path, *, base: str | None = None, fresh: bool = False) -> dict[str, Any]:

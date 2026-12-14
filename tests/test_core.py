@@ -1220,3 +1220,87 @@ def test_review_fresh_error_for_unsupported_provider_precedes_fast_receipt_parki
 
     assert out["status"] == "ERROR"
     assert "--fresh" in out["reason"]
+
+
+def test_review_preflight_measures_pr_without_minting_review(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(repo)
+    git(repo, "commit", "--allow-empty", "-m", "base")
+    git(repo, "branch", "target")
+    (repo / "generated.txt").write_text("€" * 50000, encoding="utf-8")
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "candidate")
+    git(repo, "switch", "target")
+    (repo / "target-only").write_text("separate work")
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "target advanced")
+    git(repo, "switch", "-")
+    patch = subprocess.check_output(["git", "diff", "--binary", "target...HEAD"])
+    args = ["review", "--preflight", "--base", "target"]
+    assert cli_main(args) == 3
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "PARKED"
+    assert report["blockers"] == ["reviewer availability unknown"]
+    assert report["files"] == 1
+    assert report["characters"] == len(patch.decode())
+    assert report["bytes"] == len(patch)
+    for key, ref in (("head", "HEAD"), ("target", "target"), ("merge_base", "HEAD^")):
+        assert report[key] == subprocess.check_output(["git", "rev-parse", ref], text=True).strip()
+
+    for state in ("disabled", "exhausted"):
+        assert cli_main([*args, "--availability", state, "--max-bytes", "131072"]) == 3
+        assert json.loads(capsys.readouterr().out)["blockers"] == [
+            "byte limit exceeded", f"reviewer availability {state}",
+        ]
+    limit = report["characters"]
+    available = [*args, "--availability", "available", "--max-chars"]
+    assert cli_main([*available, str(limit - 1)]) == 3
+    assert json.loads(capsys.readouterr().out)["blockers"] == ["character limit exceeded"]
+    assert cli_main([*available, str(limit)]) == 0
+    ready = json.loads(capsys.readouterr().out)
+    assert ready["command"] == "review-preflight"
+    assert ready["review_performed"] is False
+    assert not (repo / ".git/hermes-gate").exists()
+
+
+def test_review_preflight_rejects_ambiguous_input(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(repo)
+    git(repo, "commit", "--allow-empty", "-m", "base")
+    args = ["review", "--preflight", "--availability", "available"]
+    assert cli_main(args) == 2
+    assert cli_main([*args, "--base", "missing"]) == 2
+    capsys.readouterr()
+    assert cli_main([*args, "--base", "HEAD"]) == 3
+    assert json.loads(capsys.readouterr().out)["blockers"] == ["empty PR diff"]
+    (repo / "untracked").write_text("new")
+    assert cli_main([*args, "--base", "HEAD"]) == 2
+    assert "clean checkout" in json.loads(capsys.readouterr().out)["reason"]
+    for invalid in (["review", "--max-bytes", "1"], [*args, "--max-chars", "0"], [*args, "--fresh"]):
+        with pytest.raises(SystemExit):
+            cli_main(invalid)
+
+
+def test_preflight_keeps_context_and_submodule_changes(repo: Path) -> None:
+    from hermes_gate.gitstate import publication_scope
+
+    source = repo / "file"
+    source.write_text("a\nb\nc\n")
+    git(repo, "add", "file")
+    git(repo, "commit", "-m", "base")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+    source.write_text("a\nchanged\nc\n")
+    git(repo, "add", "file")
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{commit},module")
+    git(repo, "commit", "-m", "candidate")
+    git(repo, "config", "diff.ignoreSubmodules", "all")
+    git(repo, "config", "diff.context", "0")
+    patch = subprocess.check_output(
+        ["git", "diff", "-U3", "--ignore-submodules=none", "--binary", "HEAD^", "HEAD"], cwd=repo
+    )
+    git(repo, "config", "diff.relative", "true")
+    report = publication_scope(repo / ".hermes", "HEAD^")
+    assert report["files"] == 2
+    assert report["bytes"] == len(patch)
