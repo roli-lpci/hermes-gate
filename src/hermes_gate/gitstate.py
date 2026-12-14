@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import codecs
 import hashlib
 import json
 import os
@@ -110,6 +111,40 @@ def scope(root: Path, *, base: str | None = None) -> tuple[list[str], str]:
         sorted(item.decode("utf-8", "surrogateescape") for item in tracked.stdout.split(b"\0") if item),
         head(root),
     )
+
+
+def publication_scope(root: Path, base: str | None) -> dict[str, str | int]:
+    """Measure the full committed PR, including paths excluded from local checks."""
+    if not base:
+        raise ScopeError("preflight needs --base naming the target branch or commit")
+    if git(root, "status", "--porcelain=v1", "--untracked-files=normal").stdout:
+        raise ScopeError("preflight requires a clean checkout")
+    target = _resolve_base(root, base)
+    candidate = _resolve_base(root, "HEAD")
+    ancestors = git(root, "merge-base", "--all", target, candidate).stdout.split()
+    if len(ancestors) != 1:
+        raise ScopeError("preflight requires a unique merge base")
+    ancestor = ancestors[0].decode()
+    paths = git(root, "diff", "--name-only", "-z", ancestor, candidate, "--").stdout
+    # Stream large generated patches without keeping their contents in memory.
+    argv = [
+        "git", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--binary",
+        ancestor, candidate, "--",
+    ]
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    size = characters = 0
+    with subprocess.Popen(argv, cwd=root, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as proc:
+        assert proc.stdout is not None
+        while chunk := proc.stdout.read(65536):
+            size += len(chunk)
+            characters += len(decoder.decode(chunk))
+        characters += len(decoder.decode(b"", final=True))
+        if proc.wait():
+            raise ScopeError("could not measure PR diff")
+    return {
+        "target": target, "merge_base": ancestor, "head": candidate,
+        "files": paths.count(b"\0"), "characters": characters, "bytes": size,
+    }
 
 
 def scope_paths(root: Path, *, base: str | None = None) -> list[str]:

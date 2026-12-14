@@ -15,7 +15,7 @@ from .codex_install import uninstall as uninstall_codex
 from .delegate_judge import judge as delegate_judge
 from .delegate_judge import read_request as read_delegate_request
 from .doctor import diagnose
-from .engine import boundary, fast, full, repair, review
+from .engine import boundary, fast, full, repair, review, review_preflight
 from .gitstate import repo_root
 from .hooks import read_stdin_payload, run_hook
 from .init_repo import initialize, uninstall
@@ -37,7 +37,18 @@ def parser() -> argparse.ArgumentParser:
     sub.add_parser("repair", help="run one configured deterministic repair")
     review_command = sub.add_parser("review", help="run one bounded independent review")
     review_command.add_argument("--base", help="committed base revision for a clean detached checkout")
+    mode = review_command.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--preflight", action="store_true",
+        help="estimate the committed PR diff against --base without invoking a reviewer",
+    )
     review_command.add_argument(
+        "--availability", choices=("available", "unknown", "disabled", "exhausted"),
+        help="observed reviewer availability for --preflight (default unknown)",
+    )
+    review_command.add_argument("--max-chars", type=int, help="preflight character ceiling")
+    review_command.add_argument("--max-bytes", type=int, help="preflight byte ceiling")
+    mode.add_argument(
         "--fresh",
         action="store_true",
         help="ask the CodeRabbit provider for a new detailed review instead of a reused result",
@@ -56,7 +67,19 @@ def parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    cli = parser()
+    args = cli.parse_args(argv)
+    if args.command == "review":
+        limits = [n for n in (args.max_chars, args.max_bytes) if n is not None]
+        if not args.preflight and (limits or args.availability):
+            cli.error("review capacity options require --preflight")
+        if any(n <= 0 for n in limits):
+            cli.error("review capacity limits must be positive")
+        if args.preflight:
+            return _emit(review_preflight(
+                Path.cwd(), base=_scope_base(args), availability=args.availability or "unknown",
+                max_chars=args.max_chars, max_bytes=args.max_bytes,
+            ))
     if args.command == "hook":
         output = run_hook(args.event, read_stdin_payload())
         print(json.dumps(output, sort_keys=True))
