@@ -1300,6 +1300,7 @@ def test_preflight_keeps_context_and_submodule_changes(repo: Path) -> None:
     patch = subprocess.check_output(
         ["git", "diff", "-U3", "--ignore-submodules=none", "--binary", "HEAD^", "HEAD"], cwd=repo
     )
-    report = publication_scope(repo, "HEAD^")
+    git(repo, "config", "diff.relative", "true")
+    report = publication_scope(repo / ".hermes", "HEAD^")
     assert report["files"] == 2
     assert report["bytes"] == len(patch)
