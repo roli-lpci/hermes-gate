@@ -1281,3 +1281,25 @@ def test_review_preflight_rejects_ambiguous_input(
     for invalid in (["review", "--max-bytes", "1"], [*args, "--max-chars", "0"], [*args, "--fresh"]):
         with pytest.raises(SystemExit):
             cli_main(invalid)
+
+
+def test_preflight_keeps_context_and_submodule_changes(repo: Path) -> None:
+    from hermes_gate.gitstate import publication_scope
+
+    source = repo / "file"
+    source.write_text("a\nb\nc\n")
+    git(repo, "add", "file")
+    git(repo, "commit", "-m", "base")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
+    source.write_text("a\nchanged\nc\n")
+    git(repo, "add", "file")
+    git(repo, "update-index", "--add", "--cacheinfo", f"160000,{commit},module")
+    git(repo, "commit", "-m", "candidate")
+    git(repo, "config", "diff.ignoreSubmodules", "all")
+    git(repo, "config", "diff.context", "0")
+    patch = subprocess.check_output(
+        ["git", "diff", "-U3", "--ignore-submodules=none", "--binary", "HEAD^", "HEAD"], cwd=repo
+    )
+    report = publication_scope(repo, "HEAD^")
+    assert report["files"] == 2
+    assert report["bytes"] == len(patch)

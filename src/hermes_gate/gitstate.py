@@ -125,10 +125,13 @@ def publication_scope(root: Path, base: str | None) -> dict[str, str | int]:
     if len(ancestors) != 1:
         raise ScopeError("preflight requires a unique merge base")
     ancestor = ancestors[0].decode()
-    paths = git(root, "diff", "--name-only", "-z", ancestor, candidate, "--").stdout
+    options = ["--ignore-submodules=none", "--find-renames"]
+    paths = git(root, "diff", *options, "--name-only", "-z", ancestor, candidate, "--").stdout
     # Stream large generated patches without keeping their contents in memory.
     argv = [
-        "git", "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--binary",
+        "git", "diff", *options, "--no-ext-diff", "--no-textconv", "--no-color", "--binary",
+        "--submodule=short", "--unified=3", "--diff-algorithm=myers", "--inter-hunk-context=0",
+        "--src-prefix=a/", "--dst-prefix=b/",
         ancestor, candidate, "--",
     ]
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
