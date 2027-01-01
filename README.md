@@ -174,8 +174,10 @@ with the normal fast and review checks.
 ### When CodeRabbit reuses an earlier result
 
 CodeRabbit may reuse an earlier result for a change it has already seen. If that
-result has no blocking findings, `review` returns `REVIEW_UNAVAILABLE`, because
-nothing was reviewed in that run. Ask for a new review:
+result has no blocking findings, Gate treats it as unavailable, because nothing
+was reviewed in that run. If a fallback reviewer then completes the review,
+follow its verdict. If the command reports `REVIEW_UNAVAILABLE` because
+CodeRabbit reused a result, ask for a new review:
 
 ```bash
 hermes-gate review --fresh
