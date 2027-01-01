@@ -319,12 +319,15 @@ event handlers used by the manual Claude integration above:
 
 Every path fails open: a malformed payload, an unrecognized event, or an
 internal error returns `{"continue": true}` rather than blocking the
-session. Install it from this marketplace:
+session. Install it from the Hermes Labs marketplace:
 
 ```
-/plugin marketplace add hermes-labs-ai/claude-plugins
+/plugin marketplace add hermes-labs-ai/plugins
 /plugin install hermes-gate@hermes-labs
 ```
+
+If this fails with `Cannot add marketplace "hermes-labs"`, follow [these two steps](https://github.com/hermes-labs-ai/plugins#if-you-added-hermes-labs-from-another-repository).
+Do not remove the old marketplace. That uninstalls its plugins.
 
 `tests/test_claude_plugin.py` verifies the bundled `claude-plugin/src`
 runtime is byte-identical to `src/hermes_gate` and exercises the hook
