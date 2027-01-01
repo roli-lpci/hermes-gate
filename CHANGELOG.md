@@ -15,7 +15,15 @@ The format follows Keep a Changelog, and the project uses Semantic Versioning.
   carries material findings keeps failing.
 - Stored review PASS receipts whose captured CodeRabbit stdout says `No fresh detailed file
   review was performed` are no longer honored by `review`, `boundary push`, or PR boundaries.
-  Detailed reviews and other providers are unaffected.
+  PASS receipts from a detailed review by CodeRabbit itself stay valid.
+- Upgrading from 0.1.7: some older review receipts need one new review, even if the change is
+  the same. If a push or pull request boundary asks for a review, run `hermes-gate review`. If
+  that reports a reused result, run `hermes-gate review --fresh`. If it returns `PARKED` because
+  both reviews for the diff are used up, run `hermes-gate full`. Once `full` passes, run
+  `hermes-gate review --fresh`. If your profile has no `[[full]]` commands, delete
+  `hermes-gate/state/review-budget.json` in the directory that
+  `git rev-parse --absolute-git-dir` prints, then run the review again. That resets the review
+  count for every diff in the checkout.
 
 ### Added
 
