@@ -6,20 +6,41 @@ The format follows Keep a Changelog, and the project uses Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.1.8] - 2027-01-01
+
 ### Fixed
 
 - A CodeRabbit run that reports `No fresh detailed file review was performed` (a reused
-  prior result) is now `REVIEW_UNAVAILABLE`, not a clean `PASS`. A reused result that still
-  carries material findings keeps failing.
+  prior result) is now `REVIEW_UNAVAILABLE`, not a clean `PASS`. If a fallback reviewer then
+  completes the review, its verdict is the result. A reused result that still carries material
+  findings keeps failing.
 - Stored review PASS receipts whose captured CodeRabbit stdout says `No fresh detailed file
   review was performed` are no longer honored by `review`, `boundary push`, or PR boundaries.
-  Detailed reviews and other providers are unaffected.
+  PASS receipts from a detailed review by CodeRabbit itself stay valid.
+- Upgrading from 0.1.7: some older review receipts need one new review, even if the change is
+  the same. If a push or pull request boundary asks for a review, run `hermes-gate review`. If
+  that reports a reused result, run `hermes-gate review --fresh`. If it returns `PARKED` because
+  both reviews for the diff are used up, run `hermes-gate full`. Once `full` passes, run
+  `hermes-gate review --fresh`. If your profile has no `[[full]]` commands, delete
+  `hermes-gate/state/review-budget.json` in the directory that
+  `git rev-parse --absolute-git-dir` prints, then run the review again. That resets the review
+  count for every diff in the checkout.
 
 ### Added
 
+- A `jsonl` review provider for any local reviewer command that reports completion against
+  the exact diff, and `hermes-gate-claude-review`, a bundled reviewer that uses your Claude
+  Code subscription login.
+- `hermes-gate review --preflight --base <target>` measures the whole pull request diff
+  before a review. It runs no reviewer.
 - `hermes-gate review --fresh` asks the CodeRabbit provider for a new detailed review
   (appends `--fresh` to its command) and does not reuse a stored review receipt. With any
   other review provider it stops with an error instead of silently ignoring the flag.
+
+### Changed
+
+- The CI workflow that `hermes-gate init` writes also runs on pushes to `main`. Existing
+  workflows are not changed.
 
 ## [0.1.7] - 2026-09-18
 
@@ -192,7 +213,8 @@ The format follows Keep a Changelog, and the project uses Semantic Versioning.
 - Optional isolated PyGate 0.2.0+ and QuickGate.js 0.2.3+ adapters.
 - Git-internal runtime state, command-version receipts, OSS policy files, and package schema data.
 
-[Unreleased]: https://github.com/hermes-labs-ai/hermes-gate/compare/v0.1.7...HEAD
+[Unreleased]: https://github.com/hermes-labs-ai/hermes-gate/compare/v0.1.8...HEAD
+[0.1.8]: https://github.com/hermes-labs-ai/hermes-gate/releases/tag/v0.1.8
 [0.1.7]: https://github.com/hermes-labs-ai/hermes-gate/releases/tag/v0.1.7
 [0.1.6]: https://github.com/hermes-labs-ai/hermes-gate/releases/tag/v0.1.6
 [0.1.5]: https://github.com/hermes-labs-ai/hermes-gate/releases/tag/v0.1.5

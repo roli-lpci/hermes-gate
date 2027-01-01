@@ -19,11 +19,11 @@ It has no daemon and no runtime dependencies beyond Python 3.11+ and Git.
 Lifecycle hooks inspect receipts; they do not repair code, invoke a model, or
 authorize a push, pull request, or release.
 
-Used this way, it is a deterministic quality gate for AI-generated pull
-requests: the same commit passes or fails the same declared checks the same
-way every time, so a coding agent's own changes get a repeatable, receipt-bound
-result before a human reviews the PR — not a merge decision or a correctness
-proof (see [What PASS means](#what-pass-means)).
+Used this way, it is a quality gate for AI-generated pull requests. A matching
+receipt records which declared checks ran on this exact content, with which tool
+versions, and what they returned. A human can see that before reviewing the PR.
+It is not a merge decision or a correctness proof (see
+[What PASS means](#what-pass-means)).
 
 ## Five-minute quickstart
 
@@ -36,6 +36,14 @@ python -m pip install hermes-gate
 cd /path/to/your/git-repository
 hermes-gate init
 hermes-gate fast
+```
+
+Before `full`, install your project's own test dependencies in the active
+environment. Gate does not install them. The profile that `init` generates for a
+Python project runs `pytest`; without it, `full` fails with
+`No module named pytest`.
+
+```bash
 hermes-gate full
 hermes-gate doctor
 ```
@@ -163,13 +171,29 @@ A `review-preflight` PASS covers only the size estimate and declared capacity.
 It performs no review, consumes no attempt and writes no receipt. Continue
 with the normal fast and review checks.
 
+### When CodeRabbit reuses an earlier result
+
+CodeRabbit may reuse an earlier result for a change it has already seen. If that
+result has no blocking findings, Gate treats it as unavailable, because nothing
+was reviewed in that run. If a fallback reviewer then completes the review,
+follow its verdict. If the command reports `REVIEW_UNAVAILABLE` because
+CodeRabbit reused a result, ask for a new review:
+
+```bash
+hermes-gate review --fresh
+```
+
+This can use CodeRabbit allowance. Gate allows two completed reviews per diff. A
+passing `hermes-gate full` resets that count. `--fresh` works only with the
+`coderabbit` provider; the `jsonl` provider returns an error.
+
 ## CLI
 
 ```text
 hermes-gate init [--force]
 hermes-gate fast
 hermes-gate repair
-hermes-gate review
+hermes-gate review [--fresh]
 hermes-gate full
 hermes-gate boundary commit|push|pr-create|pr-ready
 hermes-gate doctor
