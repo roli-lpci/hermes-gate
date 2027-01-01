@@ -16,7 +16,7 @@ from .gitstate import ContentReadError, git_dir, repo_identity, snapshot
 # and the tracked file cannot desync (see test_tracked_workflow_matches_the_generator).
 ACTION_VERSIONS = {
     "checkout": "v7",
-    "setup-python": "v7",
+    "setup-python": "v7.1.0",
     "setup-node": "v4",
 }
 
